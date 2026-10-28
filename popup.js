@@ -6,8 +6,73 @@ document.addEventListener('DOMContentLoaded', async () => {
     const addEventBtn = document.getElementById('addEventBtn');
     const signOutBtn = document.getElementById('signOutBtn');
     const statusDiv = document.getElementById('status');
+    const setupStatus = document.getElementById('setupStatus');
     const dropZone = document.getElementById('dropZone');
     const icsFileInput = document.getElementById('icsFileInput');
+    const setup = document.getElementById('setup');
+    const app = document.getElementById('app');
+    const geminiKeyInput = document.getElementById('geminiKey');
+    const saveKeyBtn = document.getElementById('saveKeyBtn');
+    const cancelKeyBtn = document.getElementById('cancelKeyBtn');
+    const replaceKeyBtn = document.getElementById('replaceKeyBtn');
+    let keyConfigured = false;
+
+    function showSetup() {
+        setup.hidden = false;
+        app.hidden = true;
+        cancelKeyBtn.hidden = !keyConfigured;
+        geminiKeyInput.value = '';
+    }
+
+    function showApp() {
+        setup.hidden = true;
+        app.hidden = false;
+    }
+
+    function showSetupStatus(message, type) {
+        setupStatus.textContent = message;
+        setupStatus.className = `status ${type}`;
+    }
+
+    const keyStatus = await chrome.runtime.sendMessage({ action: 'geminiKeyStatus' });
+    keyConfigured = !!(keyStatus && keyStatus.success && keyStatus.configured);
+    if (keyConfigured) showApp();
+    else showSetup();
+
+    saveKeyBtn.addEventListener('click', async () => {
+        const apiKey = geminiKeyInput.value.trim();
+        if (!apiKey) {
+            showSetupStatus('Paste a Gemini API key.', 'error');
+            return;
+        }
+        saveKeyBtn.disabled = true;
+        saveKeyBtn.textContent = 'Checking...';
+        try {
+            const response = await chrome.runtime.sendMessage({ action: 'saveGeminiKey', apiKey });
+            if (!response || !response.success) {
+                throw new Error((response && response.error) || 'Could not save the key.');
+            }
+            keyConfigured = true;
+            geminiKeyInput.value = '';
+            showApp();
+            showStatus('Gemini key saved.', 'success');
+        } catch (error) {
+            showSetupStatus(error.message, 'error');
+        } finally {
+            saveKeyBtn.disabled = false;
+            saveKeyBtn.textContent = 'Save key';
+        }
+    });
+
+    cancelKeyBtn.addEventListener('click', () => {
+        if (keyConfigured) showApp();
+    });
+
+    replaceKeyBtn.addEventListener('click', () => {
+        showSetupStatus('', '');
+        setupStatus.className = 'status';
+        showSetup();
+    });
     
     function localDateValue(date) {
         const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -121,7 +186,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             showStatus(`Error: ${error.message}`, 'error');
         } finally {
             addEventBtn.disabled = false;
-            addEventBtn.textContent = 'Add to Calendar';
+            addEventBtn.textContent = 'Add to calendar';
         }
     });
     

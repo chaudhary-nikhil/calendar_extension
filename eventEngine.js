@@ -1,5 +1,3 @@
-import { GEMINI_API_KEY } from './secrets.local.js';
-
 // Event parser. Asks Gemini 3.5 Flash-Lite for structured event fields,
 // then falls back to the rules parser if that request fails.
 
@@ -30,11 +28,16 @@ A clock time with no am/pm and no leading zero, from 1:00 through 11:59, is PM. 
 Put only the event name in title. Leave out dates, times, and filler such as "on" and "at".
 If the calendar date cannot exist, such as February 29 in a non-leap year, return an empty date, empty times, and allDay false. Do not move it to the next day.`;
 
-export async function parseEventWithEngine(text, { fallback, now = new Date() } = {}) {
+export async function parseEventWithEngine(text, { fallback, now = new Date(), apiKey } = {}) {
     const sourceText = String(text || '').trim();
+    const key = String(apiKey || '').trim();
+    if (!key) {
+        const error = new Error('missing Gemini API key');
+        error.code = 'missing-key';
+        throw error;
+    }
     try {
-        if (!GEMINI_API_KEY) throw new Error('missing Gemini API key');
-        const extracted = await extractWithGemini(sourceText, now);
+        const extracted = await extractWithGemini(sourceText, now, key);
         const event = buildEventFromExtraction(extracted, sourceText, now);
         if (event) {
             event.engine = 'ai';
@@ -102,7 +105,7 @@ export function buildEventFromExtraction(extracted, sourceText, now = new Date()
     };
 }
 
-async function extractWithGemini(text, now) {
+async function extractWithGemini(text, now, apiKey) {
     const body = JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         contents: [{ role: 'user', parts: [{ text: buildUserPrompt(text.slice(0, 1000), now) }] }],
@@ -123,7 +126,7 @@ async function extractWithGemini(text, now) {
                 signal: controller.signal,
                 headers: {
                     'Content-Type': 'application/json',
-                    'x-goog-api-key': GEMINI_API_KEY
+                    'x-goog-api-key': apiKey
                 },
                 body
             });

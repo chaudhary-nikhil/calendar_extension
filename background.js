@@ -5,7 +5,7 @@ const CLIENT_ID = '1066746635630-c911ajthbvktpij42c1ej0rimcp6nar0.apps.googleuse
 const API_KEY = 'AIzaSyCXTAZqHk6RYJH6jquN1-dHmJZJysig27U';
 
 // Create context menu on installation
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
     chrome.contextMenus.removeAll(() => {
         chrome.contextMenus.create({
             id: 'addToCalendar',
@@ -13,6 +13,9 @@ chrome.runtime.onInstalled.addListener(() => {
             contexts: ['selection']
         });
     });
+    if (details.reason === 'install') {
+        notify('Calendar Quick Add', 'Open the extension and paste your Gemini API key to finish setup.');
+    }
 });
 
 // Handle context menu clicks
@@ -20,9 +23,17 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     if (info.menuItemId !== 'addToCalendar') return;
     const selectedText = info.selectionText;
 
+    const apiKey = await getStoredGeminiKey();
+    if (!apiKey) {
+        showCursorNotice(tab, info, false, 'Add a Gemini key');
+        notify('Calendar Quick Add', 'Open the extension and paste your Gemini API key before adding events.');
+        return;
+    }
+
     try {
         const parsed = promoteDateOnly(await parseEventWithEngine(selectedText, {
-            fallback: parseEventText
+            fallback: parseEventText,
+            apiKey
         })) || {};
 
         chrome.storage.local.set({
@@ -58,6 +69,33 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
         notify('Calendar Quick Add', 'Click the extension icon to add event to calendar');
     }
 });
+
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+
+async function getStoredGeminiKey() {
+    const stored = await chrome.storage.local.get('geminiApiKey');
+    return String(stored.geminiApiKey || '').trim();
+}
+
+async function validateGeminiKey(apiKey) {
+    const response = await fetch(GEMINI_URL, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: 'Reply with the word ok' }] }],
+            generationConfig: { temperature: 0, maxOutputTokens: 8 }
+        })
+    });
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+        throw new Error('That Gemini API key was rejected.');
+    }
+    if (!response.ok && response.status !== 429) {
+        throw new Error(`Gemini could not check the key (${response.status}).`);
+    }
+}
 
 function notify(title, message) {
     chrome.notifications.create({
@@ -498,9 +536,42 @@ async function createCalendarEvent(eventData, accessToken) {
 
 // Listen for messages from popup
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (request.action === 'geminiKeyStatus') {
+        getStoredGeminiKey()
+            .then((apiKey) => sendResponse({ success: true, configured: !!apiKey }))
+            .catch((error) => sendResponse({ success: false, error: error.message }));
+        return true;
+    }
+
+    if (request.action === 'saveGeminiKey') {
+        (async () => {
+            try {
+                const apiKey = String(request.apiKey || '').trim();
+                if (!apiKey) throw new Error('Paste a Gemini API key.');
+                await validateGeminiKey(apiKey);
+                await chrome.storage.local.set({ geminiApiKey: apiKey });
+                sendResponse({ success: true });
+            } catch (error) {
+                sendResponse({ success: false, error: error.message });
+            }
+        })();
+        return true;
+    }
+
+    if (request.action === 'clearGeminiKey') {
+        chrome.storage.local.remove('geminiApiKey')
+            .then(() => sendResponse({ success: true }))
+            .catch((error) => sendResponse({ success: false, error: error.message }));
+        return true;
+    }
+
     if (request.action === 'createEvent') {
         (async () => {
             try {
+                const apiKey = await getStoredGeminiKey();
+                if (!apiKey) {
+                    throw new Error('Add your Gemini API key in the extension popup.');
+                }
                 const token = await getAccessToken();
                 const event = await createCalendarEvent(request.eventData, token);
                 sendResponse({ success: true, event });

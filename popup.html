@@ -79,7 +79,8 @@
             color: #8a8478;
             cursor: not-allowed;
         }
-        #signOutBtn {
+        #signOutBtn,
+        .text-btn {
             width: auto;
             margin: 14px 0 0;
             padding: 0;
@@ -89,9 +90,21 @@
             text-decoration: underline;
             text-underline-offset: 3px;
         }
-        #signOutBtn:hover {
+        #signOutBtn:hover,
+        .text-btn:hover {
             background: transparent;
             color: #000;
+        }
+        a {
+            color: #1a1a1a;
+        }
+        .setup-copy {
+            margin: 0 0 18px;
+            font-size: 15px;
+            line-height: 1.45;
+        }
+        #setupStatus {
+            margin-top: 14px;
         }
         .status {
             margin-top: 16px;
@@ -135,6 +148,17 @@
     </style>
 </head>
 <body>
+    <section id="setup">
+        <h1>Add your Gemini key</h1>
+        <p class="setup-copy">Paste a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. The extension cannot add events until this is saved. Selected text is sent to Gemini to read the title, date, and time. The key stays in this browser.</p>
+        <label for="geminiKey">Gemini API key</label>
+        <input type="password" id="geminiKey" autocomplete="off" spellcheck="false" placeholder="Paste key">
+        <button id="saveKeyBtn">Save key</button>
+        <button id="cancelKeyBtn" class="text-btn" hidden>Cancel</button>
+        <div id="setupStatus" class="status"></div>
+    </section>
+
+    <section id="app" hidden>
     <h1>Add to calendar</h1>
 
     <div class="drop-zone" id="dropZone">
@@ -154,11 +178,13 @@
 
         <button id="addEventBtn">Add to calendar</button>
         <button id="signOutBtn">Sign out</button>
+        <button id="replaceKeyBtn" class="text-btn">Replace Gemini key</button>
 
         <div id="status" class="status"></div>
 
         <p class="info">Select text on a page, right-click, and choose Add to Google Calendar.</p>
     </div>
+    </section>
     
     <script src="icsParser.js"></script>
     <script src="popup.js"></script>
