@@ -1,8 +1,6 @@
 import { parseEventWithEngine, resolveRelativeDate } from './eventEngine.js';
 
 // Background service worker for Chrome extension
-const CLIENT_ID = '1066746635630-c911ajthbvktpij42c1ej0rimcp6nar0.apps.googleusercontent.com';
-const API_KEY = 'AIzaSyCXTAZqHk6RYJH6jquN1-dHmJZJysig27U';
 
 // Create context menu on installation
 chrome.runtime.onInstalled.addListener((details) => {
@@ -90,7 +88,14 @@ async function validateGeminiKey(apiKey) {
         })
     });
     if (response.status === 400 || response.status === 401 || response.status === 403) {
-        throw new Error('That Gemini API key was rejected.');
+        let detail = '';
+        try {
+            const payload = await response.json();
+            detail = payload.error && payload.error.message;
+        } catch (error) {
+            detail = '';
+        }
+        throw new Error(detail || 'That Gemini API key was rejected.');
     }
     if (!response.ok && response.status !== 429) {
         throw new Error(`Gemini could not check the key (${response.status}).`);
@@ -100,6 +105,7 @@ async function validateGeminiKey(apiKey) {
 function notify(title, message) {
     chrome.notifications.create({
         type: 'basic',
+        iconUrl: chrome.runtime.getURL('icon128.png'),
         title,
         message
     }, () => {

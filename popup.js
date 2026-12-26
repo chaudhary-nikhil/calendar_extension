@@ -34,13 +34,44 @@ document.addEventListener('DOMContentLoaded', async () => {
         setupStatus.className = `status ${type}`;
     }
 
-    const keyStatus = await chrome.runtime.sendMessage({ action: 'geminiKeyStatus' });
-    keyConfigured = !!(keyStatus && keyStatus.success && keyStatus.configured);
+    async function checkGeminiKey(apiKey) {
+        let response;
+        try {
+            response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': apiKey
+                },
+                body: JSON.stringify({
+                    contents: [{ role: 'user', parts: [{ text: 'Reply with the word ok' }] }],
+                    generationConfig: { temperature: 0, maxOutputTokens: 8 }
+                })
+            });
+        } catch (error) {
+            throw new Error('Chrome could not reach Gemini. Reload the extension and try again.');
+        }
+        if (response.ok || response.status === 429) return;
+        let detail = '';
+        try {
+            const payload = await response.json();
+            detail = payload.error && payload.error.message;
+        } catch (error) {
+            detail = '';
+        }
+        if (response.status === 400 || response.status === 401 || response.status === 403) {
+            throw new Error(detail || 'That Gemini API key was rejected.');
+        }
+        throw new Error(detail || `Gemini could not check the key (${response.status}).`);
+    }
+
+    const storedKey = await chrome.storage.local.get('geminiApiKey');
+    keyConfigured = !!String(storedKey.geminiApiKey || '').trim();
     if (keyConfigured) showApp();
     else showSetup();
 
     saveKeyBtn.addEventListener('click', async () => {
-        const apiKey = geminiKeyInput.value.trim();
+        const apiKey = geminiKeyInput.value.trim().replace(/^['"]+|['"]+$/g, '');
         if (!apiKey) {
             showSetupStatus('Paste a Gemini API key.', 'error');
             return;
@@ -48,10 +79,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         saveKeyBtn.disabled = true;
         saveKeyBtn.textContent = 'Checking...';
         try {
-            const response = await chrome.runtime.sendMessage({ action: 'saveGeminiKey', apiKey });
-            if (!response || !response.success) {
-                throw new Error((response && response.error) || 'Could not save the key.');
-            }
+            await checkGeminiKey(apiKey);
+            await chrome.storage.local.set({ geminiApiKey: apiKey });
             keyConfigured = true;
             geminiKeyInput.value = '';
             showApp();

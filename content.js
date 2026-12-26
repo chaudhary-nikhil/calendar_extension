@@ -1,6 +1,5 @@
-// Content script to handle text selection and the success check beside the pointer.
+// Content script that remembers the pointer position for the note beside the cursor.
 (function() {
-    let selectedText = '';
     let pointer = { x: 24, y: 24 };
 
     function rememberPointer(event) {
@@ -10,25 +9,6 @@
 
     document.addEventListener('mousemove', rememberPointer, true);
     document.addEventListener('contextmenu', rememberPointer, true);
-
-    // Listen for text selection
-    document.addEventListener('mouseup', function() {
-        const text = window.getSelection().toString().trim();
-        if (text.length > 0) {
-            selectedText = text;
-            // Store selected text for context menu
-            chrome.storage.local.set({ selectedText: text });
-        }
-    });
-
-    // Also handle keyboard selection
-    document.addEventListener('keyup', function() {
-        const text = window.getSelection().toString().trim();
-        if (text.length > 0) {
-            selectedText = text;
-            chrome.storage.local.set({ selectedText: text });
-        }
-    });
 
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (!message || message.action !== 'showCalendarCheck') return;
